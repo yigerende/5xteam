@@ -135,6 +135,36 @@ func TestProAccountBackupProductionSnapshot(t *testing.T) {
 	}
 	duration := time.Since(started)
 	afterFinance := calculate()
+	// Account presence is intentionally changed by an actual deletion. All
+	// monetary/detail fields must remain byte-identical after removing only
+	// this flag; it may change only for an account in the approved delete set.
+	deleting := map[string]bool{}
+	for _, email := range plan.DeleteEmails {
+		deleting[email] = true
+	}
+	for mode, before := range beforeFinance {
+		var oldRows, newRows []map[string]json.RawMessage
+		if err = json.Unmarshal(before["openedAccountRows"], &oldRows); err != nil {
+			t.Fatal(err)
+		}
+		if err = json.Unmarshal(afterFinance[mode]["openedAccountRows"], &newRows); err != nil {
+			t.Fatal(err)
+		}
+		if len(oldRows) != len(newRows) {
+			t.Fatal("opened account count changed")
+		}
+		for i := range oldRows {
+			var email string
+			_ = json.Unmarshal(oldRows[i]["email"], &email)
+			if !reflect.DeepEqual(oldRows[i]["deleted"], newRows[i]["deleted"]) && (!deleting[email] || string(newRows[i]["deleted"]) != "true") {
+				t.Fatal("unexpected account presence change")
+			}
+			delete(oldRows[i], "deleted")
+			delete(newRows[i], "deleted")
+		}
+		before["openedAccountRows"], _ = json.Marshal(oldRows)
+		afterFinance[mode]["openedAccountRows"], _ = json.Marshal(newRows)
+	}
 	compared := []string{"openedAccounts", "summary", "overview", "rows", "events", "openedAccountRows", "baseline", "dailyPending", "dailyErrors", "historicalPending", "refundUnallocated", "periodIncomplete"}
 	for mode, report := range beforeFinance {
 		for _, key := range compared {
@@ -194,6 +224,16 @@ func TestProAccountBackupProductionSnapshot(t *testing.T) {
 	st = reopened
 	s.store = reopened
 	restarted := calculate()
+	for mode, report := range restarted {
+		var rows []map[string]json.RawMessage
+		if err = json.Unmarshal(report["openedAccountRows"], &rows); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			delete(row, "deleted")
+		}
+		restarted[mode]["openedAccountRows"], _ = json.Marshal(rows)
+	}
 	for mode, report := range afterFinance {
 		for _, key := range compared {
 			if !reflect.DeepEqual(report[key], restarted[mode][key]) {
