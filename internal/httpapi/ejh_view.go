@@ -106,7 +106,7 @@ func (s *Server) ejhRevision(w http.ResponseWriter, r *http.Request) {
 // Financial inputs remain unpaginated and use exactly the legacy dashboard
 // projection. Audits and OAI workflow traces are not financial inputs.
 func (s *Server) ejhOverview(w http.ResponseWriter, r *http.Request) {
-	data, revision, err := s.ejhDisplaySnapshot(r.Context())
+	data, revision, err := s.ejhFinancialDisplaySnapshot(r.Context())
 	if err != nil {
 		writeAPI(w, 500, nil, "读取余额总览失败")
 		return
@@ -635,4 +635,15 @@ func (s *Server) ejhOperationProgress(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeAPI(w, 200, map[string]any{"items": rows}, "")
+}
+
+func (s *Server) ejhFinancialDisplaySnapshot(ctx context.Context) (map[string]any, string, error) {
+	return s.ejh.financialViews.read(ctx, s.store.EJHDisplayRevision, func(ctx context.Context) (map[string]any, error) {
+		reader, err := s.store.ProListReader(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer reader.Close()
+		return (&Server{store: reader}).readEJHFinancialDashboard()
+	})
 }

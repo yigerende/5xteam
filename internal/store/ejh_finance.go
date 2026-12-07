@@ -157,6 +157,13 @@ func (s *Store) CaptureEJHFinance(now time.Time) error {
 	if err != nil {
 		return err
 	}
+	archived, err := s.EJHArchivedCards()
+	if err != nil {
+		return err
+	}
+	for _, c := range archived {
+		cards = append(cards, c.CardRecord)
+	}
 	trades, err := EJHRecords[ejh.TradeRecord](s, "trade")
 	if err != nil {
 		return err

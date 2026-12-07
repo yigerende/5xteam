@@ -39,7 +39,7 @@ func (s *Server) readEJHAdjustmentPreview(ctx context.Context) (store.EJHAdjustm
 			reader.Close()
 			return nil, store.ErrEJHAdjustmentChanged
 		}
-		data, e := (&Server{store: reader}).readEJHDashboard(false)
+		data, e := (&Server{store: reader}).readEJHFinancialDashboard()
 		reader.Close()
 		if e != nil {
 			return nil, e

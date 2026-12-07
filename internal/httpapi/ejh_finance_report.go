@@ -92,7 +92,7 @@ func (s *Server) buildEJHFinanceReport(ctx context.Context, mode, date, revision
 	// database before starting calculation; no business mutex or issuer request.
 	data, history, err := func() (map[string]any, map[string]any, error) {
 		defer reader.Close()
-		data, err := (&Server{store: reader}).readEJHDashboard(false)
+		data, err := (&Server{store: reader}).readEJHFinancialDashboard()
 		if err != nil {
 			return nil, nil, err
 		}

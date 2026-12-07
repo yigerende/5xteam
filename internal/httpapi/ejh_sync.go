@@ -98,6 +98,15 @@ func (s *Server) syncEJHWithYield(ctx context.Context, start, end time.Time, yie
 	if e != nil {
 		return e
 	}
+	archived, archiveErr := s.store.EJHArchivedCards()
+	if archiveErr != nil {
+		return archiveErr
+	}
+	archivedIDs := map[string]bool{}
+	for _, c := range archived {
+		savedCards = append(savedCards, c.CardRecord)
+		archivedIDs[c.ID] = true
+	}
 	closed := map[string]bool{}
 	for _, c := range savedCards {
 		if c.Remote.Status == "2" || c.NormalPending {
@@ -135,6 +144,9 @@ func (s *Server) syncEJHWithYield(ctx context.Context, start, end time.Time, yie
 		for _, remote := range out.Cards {
 			// A card may have been moved or cancelled while this sync yielded.
 			var latest ejh.CardRecord
+			if archivedIDs[ejhCardID(remote.OrderNo)] {
+				continue
+			}
 			if s.store.EJHGet("card", ejhCardID(remote.OrderNo), &latest) == nil && (latest.NormalPending || latest.Remote.Status == "2") {
 				continue
 			}
@@ -169,6 +181,9 @@ func (s *Server) syncEJHWithYield(ctx context.Context, start, end time.Time, yie
 	if e != nil {
 		return e
 	}
+	for _, c := range archived {
+		cards = append(cards, c.CardRecord)
+	}
 	trades, e := store.EJHRecords[ejh.TradeRecord](s.store, "trade")
 	if e != nil {
 		return e
@@ -193,8 +208,10 @@ func (s *Server) syncEJHWithYield(ctx context.Context, start, end time.Time, yie
 		if currentCfg.URL != cfg.URL || currentCfg.AppKey != cfg.AppKey {
 			return fmt.Errorf("卡台配置已变化，下轮重新同步")
 		}
-		if e = s.store.EJHGet("card", card.ID, &card); e != nil {
-			return e
+		if !archivedIDs[card.ID] {
+			if e = s.store.EJHGet("card", card.ID, &card); e != nil {
+				return e
+			}
 		}
 		if card.NormalPending || card.Remote.OrderNo == "" || card.Remote.Status == "2" && settledClosures[card.ID] {
 			continue

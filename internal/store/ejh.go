@@ -318,6 +318,11 @@ func (s *Store) ImportEJHCard(remote ejh.Card, enabled bool, origins ...*ejh.Ope
 	if remote.OrderNo == "" {
 		return empty, fmt.Errorf("卡台未返回订单号")
 	}
+	if archived, err := s.EJHCardArchived(remote.OrderNo); err != nil {
+		return empty, err
+	} else if archived {
+		return empty, ErrEJHCardArchived
+	}
 	id := EJHID("card", remote.OrderNo)
 	record := ejh.CardRecord{ID: id, Remote: remote, CreatedAt: time.Now(), SyncedAt: time.Now()}
 	defer func() {
@@ -698,11 +703,12 @@ func (s *Store) ejhCasesQuery(q ejhCaseQuery, emails []string) ([]ejh.Case, erro
 		return nil, e
 	}
 	rows, e := q.Query(`SELECT c.profile,m.email,CASE WHEN k.card_type='ejh' THEN COALESCE(l.card_id,i.card_id,c.card_id) ELSE '' END,COALESCE(k.card_type,'other'),charge.sealed,`+ejhCaseOrderProjection+`,
-        CASE WHEN COALESCE(json_extract(m.profile,'$.user_cost_downstream_identity'),'')<>''
-        THEN COALESCE(json_extract(m.profile,'$.user_cost_downstream_snapshot'),0) END,COALESCE(oc.profile,'{}'),`+ejhCaseAccountProjection+`,COALESCE((SELECT profile FROM pro_dead_accounts WHERE email=c.email),'null'),`+ejhConsumptionNotPushedProjection+`,`+ejhConsumptionNoSourceProjection+`,`+ejhConsumptionReviewProjection+` FROM ejh_cases c
+        COALESCE(CASE WHEN COALESCE(json_extract(m.profile,'$.user_cost_downstream_identity'),'')<>''
+        THEN COALESCE(json_extract(m.profile,'$.user_cost_downstream_snapshot'),0) END,fact.consumption_total),COALESCE(oc.profile,'{}'),`+ejhCaseAccountProjection+`,COALESCE((SELECT profile FROM pro_dead_accounts WHERE email=c.email),'null'),`+`(`+ejhConsumptionNotPushedProjection+` OR (m.email IS NULL AND COALESCE(fact.consumption_state,'')='not_pushed'))`+`,`+ejhConsumptionNoSourceProjection+`,`+ejhConsumptionReviewProjection+` FROM ejh_cases c
         LEFT JOIN ejh_records charge ON charge.kind='trade' AND charge.id=json_extract(c.profile,'$.original_trade_id')
         LEFT JOIN gptpay_orders o ON o.id=c.id
 		LEFT JOIN mail_accounts m ON m.email=c.email
+        LEFT JOIN pro_finance_case_facts fact ON fact.order_id=c.id
         LEFT JOIN pro_oai_confirmation_accounts oc ON oc.email=c.email
 		LEFT JOIN pro_card_usage u ON u.order_id=c.id
   LEFT JOIN pro_card_identities i ON i.card_id=c.card_id
@@ -751,7 +757,7 @@ func (s *Store) ejhCasesQuery(q ejhCaseQuery, emails []string) ([]ejh.Case, erro
 		v.ConsumptionCanReview = exists.Valid && noSource && oaiAccount.ProAuto.OrderID == v.ID && cardType == "ejh"
 		if consumption.Valid {
 			v.ConsumptionTotal = &consumption.Float64
-		} else if exists.Valid && notPushed && oaiAccount.ProAuto.OrderID == v.ID {
+		} else if notPushed && (!exists.Valid || oaiAccount.ProAuto.OrderID == v.ID) {
 			v.ConsumptionState = "not_pushed"
 		}
 		if v.ConsumptionTotal == nil && v.ConsumptionReview != nil && v.ConsumptionReview.State == "not_pushed" &&

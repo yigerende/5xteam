@@ -152,6 +152,14 @@ func (s *Store) SaveGPTPayCard(v gptpay.Card, secret gptpay.CardSecret) (gptpay.
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var archived bool
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM ejh_archived_cards WHERE card_key=?)`, proCardKey(secret.Number)).Scan(&archived); err != nil {
+		return v, err
+	}
+	if archived {
+		return v, ErrEJHCardArchived
+	}
+
 	if v.ID == "" {
 		return v, fmt.Errorf("银行卡 ID 不能为空")
 	}

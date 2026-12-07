@@ -20,7 +20,7 @@ func (s *Store) ejhCardDisplayStats() (map[string]*ejhCardDisplay, error) {
 	 SELECT lower(email) email FROM pro_card_usage WHERE card_key=t.card_key AND status NOT IN ('failed','success')
 	 UNION SELECT lower(email) FROM pro_card_reservations WHERE card_key=t.card_key
 	) p WHERE email<>'' AND NOT EXISTS(SELECT 1 FROM pro_card_usage u WHERE u.card_key=t.card_key AND u.email=p.email AND u.status='success'))
-	FROM pro_card_types t LEFT JOIN pro_card_limits l ON l.card_key=t.card_key WHERE t.card_type='ejh'`)
+	FROM pro_card_types t LEFT JOIN pro_card_limits l ON l.card_key=t.card_key WHERE t.card_type='ejh' AND EXISTS(SELECT 1 FROM pro_card_identities i JOIN gptpay_cards c ON c.id=i.card_id WHERE i.card_key=t.card_key)`)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,9 @@ func (s *Store) ejhCardDisplayStats() (map[string]*ejhCardDisplay, error) {
 		if err = rows.Scan(&key, &item.Email, &item.OrderID, &item.Status, &item.Deleted); err != nil {
 			return nil, err
 		}
-		out[key].occupants = append(out[key].occupants, item)
+		if v := out[key]; v != nil {
+			v.occupants = append(v.occupants, item)
+		}
 	}
 	return out, rows.Err()
 }

@@ -21,21 +21,22 @@ import (
 )
 
 type ejhRuntime struct {
-	lifecycle    sync.Mutex
-	autoCancelMu sync.Mutex
-	mu           sync.Mutex
-	clientMu     sync.Mutex
-	client       *ejh.Client
-	cancel       context.CancelFunc
-	wg           sync.WaitGroup
-	syncMu       sync.Mutex
-	syncRun      sync.Mutex
-	syncJobs     map[string]*ejhSyncTask
-	ctx          context.Context
-	views        ejhViewCache
-	overview     ejhOverviewHistory
-	finance      ejhFinanceReports
-	syncClosed   bool // guarded by lifecycle; prevents Add racing shutdown Wait
+	lifecycle      sync.Mutex
+	autoCancelMu   sync.Mutex
+	mu             sync.Mutex
+	clientMu       sync.Mutex
+	client         *ejh.Client
+	cancel         context.CancelFunc
+	wg             sync.WaitGroup
+	syncMu         sync.Mutex
+	syncRun        sync.Mutex
+	syncJobs       map[string]*ejhSyncTask
+	ctx            context.Context
+	views          ejhViewCache
+	financialViews ejhViewCache
+	overview       ejhOverviewHistory
+	finance        ejhFinanceReports
+	syncClosed     bool // guarded by lifecycle; prevents Add racing shutdown Wait
 }
 
 // Only initialization needs this lock. The client synchronizes its own token;
@@ -209,6 +210,12 @@ func (s *Server) ejhDashboardSnapshot(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) readEJHDashboard(includeAudit bool) (map[string]any, error) {
+	return s.readEJHData(includeAudit, false)
+}
+func (s *Server) readEJHFinancialDashboard() (map[string]any, error) {
+	return s.readEJHData(false, true)
+}
+func (s *Server) readEJHData(includeAudit, financial bool) (map[string]any, error) {
 	cards, e := store.EJHRecords[ejh.CardRecord](s.store, "card")
 	if e != nil {
 		return nil, e
@@ -276,9 +283,25 @@ func (s *Server) readEJHDashboard(includeAudit bool) (map[string]any, error) {
 		rows = append(rows, ejhDisplayCard{CardRecord: ejh.CardRecord{ID: local.ID, Remote: ejh.Card{Number: "**** " + local.Last4, Validity: fmt.Sprintf("%02d%02d", local.ExpMonth, local.ExpYear%100)}}, Local: &copy})
 		visibleCards[local.ID] = true
 	}
+	archivedIDs, archivedOrders, e := s.store.EJHArchiveReferences()
+	if e != nil {
+		return nil, e
+	}
+	if financial {
+		archived, err := s.store.EJHArchivedCards()
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range archived {
+			if !visibleCards[c.ID] {
+				rows = append(rows, ejhDisplayCard{CardRecord: c.CardRecord, Local: c.Local, Linked: c.Linked})
+				visibleCards[c.ID] = true
+			}
+		}
+	}
 	filteredCases := []ejh.Case{}
 	for _, v := range cases {
-		if v.CardType == "ejh" && (v.RemovedAt == nil || v.State != "unopened") {
+		if v.CardType == "ejh" && (v.RemovedAt == nil || v.State != "unopened") && (financial || !archivedIDs[v.CardID] && !archivedIDs[v.EJHCardID]) {
 			filteredCases = append(filteredCases, v)
 		}
 	}
@@ -292,6 +315,9 @@ func (s *Server) readEJHDashboard(includeAudit bool) (map[string]any, error) {
 	trades = filteredTrades
 	filteredOps := []ejh.Operation{}
 	for _, v := range ops {
+		if !financial && (archivedIDs[v.CardID] || archivedOrders[v.OrderNo] || v.Result != nil && archivedOrders[v.Result.OrderNo]) {
+			continue
+		}
 		if v.CardID == "" || visibleCards[v.CardID] {
 			filteredOps = append(filteredOps, v)
 		}

@@ -11,6 +11,7 @@ import (
 // Triggers also cover external connections, deletion and equal-timestamp edits.
 // Unrelated audit/history/restock jobs must not rebuild the whole card dashboard.
 var ejhDisplayTables = []string{
+	"ejh_archived_cards", "pro_finance_case_facts",
 	"ejh_records", "ejh_cases", "ejh_return_links", "ejh_reversal_fee_rates",
 	"ejh_case_states", "ejh_received_returns", "ejh_card_links", "ejh_operation_claims", "ejh_settings",
 	"gptpay_cards", "gptpay_orders", "gptpay_settings", "mail_accounts", "pro_oai_confirmation_accounts",

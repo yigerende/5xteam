@@ -77,6 +77,10 @@ func Open(dataDir string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := s.initializeProAccountBackups(); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := s.initializeProMonitorIndexes(); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -139,6 +143,11 @@ func Open(dataDir string) (*Store, error) {
 	}
 	if err := s.initializeSeatRecovery(); err != nil {
 		_ = db.Close()
+		return nil, err
+	}
+
+	if err := s.initializeProArchiveGuards(); err != nil {
+		db.Close()
 		return nil, err
 	}
 	if err := s.EJHReconcile(); err != nil {

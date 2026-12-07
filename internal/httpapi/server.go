@@ -353,6 +353,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/mail/accounts/select", s.selectMailAccounts)
 	s.registerSub2ProxyRelease(mux)
 	s.registerGlobalProxy(mux)
+	s.registerProAccountBackups(mux)
 	mux.HandleFunc("GET /api/pro-accounts", s.listProAccounts)
 	mux.HandleFunc("GET /api/pro-accounts/options", func(w http.ResponseWriter, r *http.Request) {
 		items, err := s.store.ProAccountOptions(r.Context())
