@@ -36,7 +36,7 @@ assert.equal(accountEarnings(noRefund,[card],[],data.trades).profitR,'24.5486','
 const saved=structuredClone(data)
 for(const mode of ['day','week','month','all']){
  const result=financeReport(data,{},mode,'2026-11-16')
- assert.equal(result.openedAccountRows[0].earnings.profitR,'34.3306','date selects opening; cross-day fee remains assigned to account')
+ assert.equal(result.openedAccountRows[0].earnings.profitR,'30.9806','date selects opening; cross-day refund and opening fees remain assigned once')
 }
 assert.equal(financeReport(data,{},'day','2026-11-18').openedAccountRows.length,0)
 assert.equal(financeReport(data,{},'day','2026-11-18').summary.refundUSD,'4.54')

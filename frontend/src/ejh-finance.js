@@ -354,7 +354,17 @@ export function openedAccountRows(cases=[],range=periodRange('all'),earningsForR
     if(previous&&financeTime(previous.opened_at)>=at)continue
     accounts.set(key,row)
   }
-  return [...accounts].map(([email,row])=>({email,opened_at:row.opened_at,plan:row.plan||'',state:row.state||'',deleted:!!row.deleted,last4:String(row.last4||'').slice(-4),...(earningsForRow?{earnings:earningsForRow(row)}:{})})).sort((a,b)=>financeTime(b.opened_at)-financeTime(a.opened_at)||a.email.localeCompare(b.email))
+  return [...accounts].map(([email,row])=>{
+    const account={email,opened_at:row.opened_at,plan:row.plan||'',state:row.state||'',deleted:!!row.deleted,last4:String(row.last4||'').slice(-4)}
+    if(earningsForRow){
+      const earnings=earningsForRow(row)
+      // Allocate one fixed 0.50 USD (3.35 R) opening fee in this drill-down.
+      // Keep cached account earnings and the report's existing fee totals intact.
+      const {openingR,profitR}=financeProfit({openingUSD:'0.50',reversalUSD:0,rechargeUSD:0,consumption:earnings.profitR})
+      account.earnings={...earnings,openingR,profitR}
+    }
+    return account
+  }).sort((a,b)=>financeTime(b.opened_at)-financeTime(a.opened_at)||a.email.localeCompare(b.email))
 }
 export function openedAccountCount(cases=[],range=periodRange('all')) {
   return openedAccountRows(cases,range).length

@@ -39,12 +39,30 @@ assert.equal(accountEarnings({...charged,state:'waiting',requested_at:at},cards,
 const data={cases:[row],cards,operations,trades:[],recharge_ledger:{amount:'0'}}
 const original=structuredClone(data)
 const prepared=prepareFinanceReport(data)
-for(const mode of ['day','week','month','all'])assert.deepEqual(financeReport(data,{},mode,'2026-11-19',prepared).openedAccountRows[0].earnings,expected)
+const reportExpected={...expected,openingR:'3.3500',profitR:'54.5215'}
+for(const mode of ['day','week','month','all'])assert.deepEqual(financeReport(data,{},mode,'2026-11-19',prepared).openedAccountRows[0].earnings,reportExpected)
 assert.equal(financeReport(data,{},'day','2026-11-18',prepared).openedAccounts,0)
 assert.deepEqual(data,original,'calculation is read-only')
+assert.deepEqual(prepared.accountEarnings(row),expected,'opening allocation does not mutate cached account detail')
+const zeroFeeRow={...row,charge:null,returns:[],consumption_total:5.3057}
+for(const [consumption,profit] of [[5.3057,'1.9557'],[0,'-3.3500'],[3.35,'0.0000'],[null,null]]){
+ const sample={...data,cases:[{...zeroFeeRow,consumption_total:consumption}]}
+ const report=financeReport(sample,{},'all')
+ assert.equal(report.openedAccountRows[0].earnings.openingR,'3.3500')
+ assert.equal(report.openedAccountRows[0].earnings.profitR,profit,'fixed fee, exact decimals, zero and unknown')
+}
+const twoAccounts={...data,cases:[zeroFeeRow,{...zeroFeeRow,id:'archived',email:'archived@example.test',deleted:true}]}
+const both=financeReport(twoAccounts,{},'all')
+assert.equal(both.openedAccounts,2)
+assert.deepEqual(both.openedAccountRows.map(r=>r.earnings.profitR),['1.9557','1.9557'])
+assert.equal(both.openedAccountRows.filter(r=>r.deleted).length,1)
+const withoutRows=financeReport(data,{},'all', {...prepared,openedCases:[]})
+const withRows=financeReport(data,{},'all',prepared)
+for(const key of ['summary','rows','overview','events'])assert.deepEqual(withRows[key],withoutRows[key],'account allocations never change financial totals')
 const repeat={...data,cases:[row,{...row,id:'new',opened_at:'2026-11-20T01:00:00+08:00',consumption_total:10}]}
 assert.equal(financeReport(repeat,{},'day','2026-11-19').openedAccountRows[0].earnings.consumptionR,'88.6245')
 assert.equal(financeReport(repeat,{},'all').openedAccountRows[0].earnings.consumptionR,'10.0000')
+assert.equal(financeReport(repeat,{},'all').openedAccountRows[0].earnings.profitR,'-24.1030','duplicate openings allocate only once to the selected row')
 
 // Indexed and complete evidence must agree, including orderNo-only FX lookup,
 // duplicate transactions, payment policy, a deleted card and multiple cards.
